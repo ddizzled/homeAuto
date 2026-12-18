@@ -134,19 +134,44 @@ function loadConfig(filePath = CONFIG_PATH) {
 function buildConfig(answers) {
   const cfg = defaultConfig();
   cfg.mqtt = { ...cfg.mqtt, ...answers.mqtt };
-  cfg.weather = { ...cfg.weather, ...answers.weather };
+
+  // Weather: if no api_key, zero out lat/lon
+  if (!answers.weather?.api_key) {
+    cfg.weather = { ...cfg.weather, ...answers.weather, latitude: 0, longitude: 0 };
+  } else {
+    cfg.weather = { ...cfg.weather, ...answers.weather };
+  }
+
   cfg.rooms = (answers.rooms || []).map(room => ({
-    id: room.id,
+    id: room.id || room.name.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, ''),
     name: room.name,
     icon: room.icon || '🏠',
     devices: (room.deviceTypes || []).map(type => ({
       id: type,
       type,
-      name: type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+      name: getDeviceDisplayName(type),
       ...getDefaultCapabilities(type)
     }))
   }));
   return cfg;
+}
+
+/**
+ * @param {string} type
+ * @returns {string}
+ */
+function getDeviceDisplayName(type) {
+  const names = {
+    light: 'Light',
+    switch: 'Switch',
+    sensor_temp: 'Temperature',
+    sensor_humidity: 'Humidity',
+    sensor_motion: 'Motion',
+    camera: 'Camera',
+    cover: 'Cover',
+    fan: 'Fan'
+  };
+  return names[type] || type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
 
 /**

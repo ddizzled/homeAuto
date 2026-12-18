@@ -10,13 +10,13 @@ function parseTopic(topic) {
 }
 
 class MqttClient {
-  constructor(store, config) {
+  constructor(store, config, options = {}) {
     this.store = store;
     this.config = config;
     this.client = null;
     this.reconnectDelay = 1000;
     this.maxReconnectDelay = 30000;
-    this.shouldReconnect = true;
+    this.shouldReconnect = options.autoReconnect !== false;
     this._connect();
   }
 
@@ -26,6 +26,8 @@ class MqttClient {
     const options = {};
     if (username) options.username = username;
     if (password) options.password = password;
+    // In test mode, let the mqtt library handle it but never retry
+    if (!this.shouldReconnect) options.reconnectPeriod = 0;
 
     this.client = mqtt.connect(url, options);
 
