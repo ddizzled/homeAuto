@@ -13,27 +13,20 @@ class MqttClient {
   constructor(store, config, options = {}) {
     this.store = store;
     this.config = config;
-    this.client = null;
-    this.reconnectDelay = 1000;
-    this.maxReconnectDelay = 30000;
     this.shouldReconnect = options.autoReconnect !== false;
-    this._connect();
-  }
 
-  _connect() {
     const { host, port, username, password } = this.config.mqtt;
     const url = `mqtt://${host}:${port}`;
-    const options = {};
-    if (username) options.username = username;
-    if (password) options.password = password;
-    // In test mode, let the mqtt library handle it but never retry
-    if (!this.shouldReconnect) options.reconnectPeriod = 0;
+    const mqttOptions = {
+      reconnectPeriod: this.shouldReconnect ? 1000 : 0, // library handles reconnect
+    };
+    if (username) mqttOptions.username = username;
+    if (password) mqttOptions.password = password;
 
-    this.client = mqtt.connect(url, options);
+    this.client = mqtt.connect(url, mqttOptions);
 
     this.client.on('connect', () => {
       console.log('[MQTT] Connected');
-      this.reconnectDelay = 1000;
       this.client.subscribe('home/+/+/+/+', (err) => {
         if (err) console.error('[MQTT] Subscribe error:', err.message);
       });
@@ -49,24 +42,11 @@ class MqttClient {
 
     this.client.on('close', () => {
       console.log('[MQTT] Disconnected');
-      if (this.shouldReconnect) {
-        this._scheduleReconnect();
-      }
     });
 
     this.client.on('offline', () => {
       console.log('[MQTT] Offline');
     });
-  }
-
-  _scheduleReconnect() {
-    setTimeout(() => {
-      if (this.shouldReconnect) {
-        console.log(`[MQTT] Reconnecting in ${this.reconnectDelay}ms...`);
-        this._connect();
-        this.reconnectDelay = Math.min(this.reconnectDelay * 2, this.maxReconnectDelay);
-      }
-    }, this.reconnectDelay);
   }
 
   onMessage(topic, payload) {
