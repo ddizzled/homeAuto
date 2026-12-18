@@ -3,14 +3,36 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Home Automation Dashboard</title>
+  <title>Home Dashboard</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div id="app">
-    <h1>Home Automation Dashboard</h1>
-    <p>Placeholder - Task 10 will implement the full frontend</p>
+  <div class="app">
+    <header class="header">
+      <h1 class="header__title">🏠 Home Dashboard</h1>
+      <div class="header__widgets">
+        <div class="header__weather" id="weather-widget">
+          <span class="header__weather-icon">🌡️</span>
+          <span id="weather-text">--</span>
+        </div>
+        <div class="header__clock" id="clock">--:--</div>
+      </div>
+    </header>
+
+    <main class="main">
+      <section id="rooms" class="rooms">
+        <!-- Room sections rendered by app.js -->
+      </section>
+    </main>
   </div>
+
+  <!-- Camera fullscreen modal -->
+  <div class="modal" id="camera-modal">
+    <img class="modal__img" id="camera-modal-img" src="" alt="Camera stream">
+    <button class="modal__close" id="camera-modal-close" aria-label="Close">✕</button>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

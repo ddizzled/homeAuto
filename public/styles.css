@@ -1,0 +1,523 @@
+/* ==========================================================================
+   Home Automation Dashboard - Dark Card Theme
+   ========================================================================== */
+
+/* --- Design Tokens (from Global Constraints) --- */
+:root {
+  --bg: #0d1117;
+  --card: #161b22;
+  --border: #30363d;
+  --accent: #58a6ff;
+  --on: #3fb950;
+  --off: #f85149;
+  --text: #e6edf3;
+  --text-muted: #8b949e;
+  --radius: 12px;
+  --card-padding: 16px;
+  --transition: 150ms ease;
+}
+
+/* --- Reset & Base --- */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* --- Layout --- */
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* --- Header --- */
+.header {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.header__title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.header__widgets {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.header__weather {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.header__weather-icon {
+  font-size: 1.25rem;
+}
+
+.header__clock {
+  font-family: 'SF Mono', 'Fira Code', 'Fira Mono', monospace;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* --- Main Grid --- */
+.main {
+  flex: 1;
+  padding: 24px;
+}
+
+.rooms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+/* --- Room Section --- */
+.room {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.room__header {
+  padding: var(--card-padding);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.room__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.room__icon {
+  font-size: 1.25rem;
+}
+
+.room__weather {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.room__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  padding: var(--card-padding);
+}
+
+.room--empty .room__cards {
+  min-height: 60px;
+}
+
+.room--empty .room__cards::after {
+  content: 'No devices';
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 60px;
+}
+
+/* --- Card Base --- */
+.card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--card-padding);
+  transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
+  position: relative;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  border-color: var(--accent);
+}
+
+.card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.card__name {
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+
+.card__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+}
+
+.card__status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--off);
+}
+
+.card__status-dot--online {
+  background: var(--on);
+}
+
+.card__status-text {
+  color: var(--text-muted);
+}
+
+/* --- Light Card (toggle + brightness + color temp) --- */
+.card--light .card__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card__toggle-label {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* Switch */
+.switch {
+  position: relative;
+  width: 52px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch__slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-color: var(--border);
+  border-radius: 28px;
+  transition: background-color var(--transition);
+}
+
+.switch__slider::before {
+  position: absolute;
+  content: "";
+  height: 20px;
+  width: 20px;
+  left: 4px;
+  bottom: 4px;
+  background-color: white;
+  border-radius: 50%;
+  transition: transform var(--transition);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+.switch input:checked + .switch__slider {
+  background-color: var(--on);
+}
+
+.switch input:checked + .switch__slider::before {
+  transform: translateX(24px);
+}
+
+.switch input:focus-visible + .switch__slider {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Slider */
+.slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.slider-wrap label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  min-width: 50px;
+}
+
+.slider {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  outline: none;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  transition: transform var(--transition), box-shadow var(--transition);
+}
+
+.slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+  box-shadow: 0 0 8px var(--accent);
+}
+
+.slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: none;
+  cursor: pointer;
+}
+
+.slider:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* --- Switch Card (toggle only) --- */
+.card--switch .card__controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* --- Sensor Cards --- */
+.card--sensor .card__value {
+  font-size: 3rem;
+  font-weight: 700;
+  font-family: 'SF Mono', 'Fira Code', 'Fira Mono', monospace;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+.card--sensor .card__unit {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.card--sensor .card__icon {
+  font-size: 2rem;
+  opacity: 0.6;
+  margin-bottom: 8px;
+}
+
+.card--motion .card__state {
+  font-size: 1.25rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.card--motion .card__state--active {
+  color: var(--on);
+}
+
+.card--motion .card__state--inactive {
+  color: var(--text-muted);
+}
+
+/* --- Camera Card --- */
+.card--camera {
+  overflow: hidden;
+}
+
+.card--camera .card__header {
+  margin-bottom: 8px;
+}
+
+.camera__wrapper {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.camera__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity var(--transition);
+}
+
+.camera__img--loading,
+.camera__img--error {
+  opacity: 0;
+}
+
+.camera__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+  color: white;
+  font-weight: 600;
+  font-size: 1rem;
+  pointer-events: none;
+}
+
+.camera__overlay--live {
+  background: rgba(63, 185, 80, 0.8);
+}
+
+.camera__overlay--offline {
+  background: rgba(248, 81, 73, 0.8);
+}
+
+.camera__fullscreen-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  border: none;
+  color: white;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity var(--transition), background var(--transition);
+  z-index: 10;
+}
+
+.camera__wrapper:hover .camera__fullscreen-btn {
+  opacity: 1;
+}
+
+.camera__fullscreen-btn:hover {
+  background: var(--accent);
+}
+
+/* --- Fullscreen Modal --- */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.95);
+  z-index: 1000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.modal--open {
+  display: flex;
+}
+
+.modal__img {
+  max-width: 90vw;
+  max-height: 80vh;
+  object-fit: contain;
+}
+
+.modal__close {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 1.5rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.modal__close:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* --- Loading / Error States --- */
+.card__error {
+  color: var(--off);
+  font-size: 0.875rem;
+  text-align: center;
+  padding: 24px;
+}
+
+/* --- Responsive --- */
+@media (max-width: 640px) {
+  .header {
+    padding: 12px 16px;
+  }
+
+  .main {
+    padding: 16px;
+  }
+
+  .rooms {
+    grid-template-columns: 1fr;
+  }
+
+  .room__cards {
+    grid-template-columns: 1fr;
+  }
+
+  .card--sensor .card__value {
+    font-size: 2.5rem;
+  }
+}
