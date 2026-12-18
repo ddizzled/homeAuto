@@ -1,0 +1,111 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert');
+const config = require('../src/config.js');
+
+describe('setup wizard buildConfig', () => {
+  it('generates devices from room deviceTypes with correct capabilities', () => {
+    const answers = {
+      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      weather: { api_key: '', latitude: 0, longitude: 0, units: 'metric' },
+      rooms: [
+        { id: 'livingroom', name: 'Living Room', icon: '🛋️', deviceTypes: ['light', 'sensor_temp'] }
+      ]
+    };
+    const cfg = config.buildConfig(answers);
+    assert.strictEqual(cfg.rooms.length, 1);
+    assert.strictEqual(cfg.rooms[0].id, 'livingroom');
+    assert.strictEqual(cfg.rooms[0].devices.length, 2);
+    const light = cfg.rooms[0].devices.find(d => d.type === 'light');
+    const temp = cfg.rooms[0].devices.find(d => d.type === 'sensor_temp');
+    assert.ok(light);
+    assert.ok(temp);
+    assert.strictEqual(light.id, 'light');
+    assert.strictEqual(light.name, 'Light');
+    assert.strictEqual(light.supports_brightness, true);
+    assert.strictEqual(light.supports_color_temp, true);
+    assert.strictEqual(temp.id, 'sensor_temp');
+    assert.strictEqual(temp.name, 'Temperature');
+    assert.strictEqual(temp.type, 'sensor_temp');
+  });
+
+  it('derives room id from name (lowercase, underscores)', () => {
+    const answers = {
+      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      weather: { api_key: '', latitude: 0, longitude: 0, units: 'metric' },
+      rooms: [
+        { name: 'Master Bedroom', icon: '🛏️', deviceTypes: ['light'] }
+      ]
+    };
+    const cfg = config.buildConfig(answers);
+    assert.strictEqual(cfg.rooms[0].id, 'master_bedroom');
+  });
+
+  it('derives device name from type (capitalized, underscores to spaces)', () => {
+    const answers = {
+      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      weather: { api_key: '', latitude: 0, longitude: 0, units: 'metric' },
+      rooms: [
+        { id: 'test', name: 'Test', icon: '🏠', deviceTypes: ['sensor_temp', 'sensor_humidity', 'sensor_motion'] }
+      ]
+    };
+    const cfg = config.buildConfig(answers);
+    const names = cfg.rooms[0].devices.map(d => d.name).sort();
+    assert.deepStrictEqual(names, ['Humidity', 'Motion', 'Temperature']);
+  });
+
+  it('camera device gets stream_url: \'\'', () => {
+    const answers = {
+      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      weather: { api_key: '', latitude: 0, longitude: 0, units: 'metric' },
+      rooms: [
+        { id: 'test', name: 'Test', icon: '🏠', deviceTypes: ['camera'] }
+      ]
+    };
+    const cfg = config.buildConfig(answers);
+    const cam = cfg.rooms[0].devices[0];
+    assert.strictEqual(cam.type, 'camera');
+    assert.strictEqual(cam.stream_url, '');
+  });
+
+  it('weather api_key empty → lat/lon set to 0', () => {
+    const answers = {
+      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      weather: { api_key: '', latitude: 40.7128, longitude: -74.0060, units: 'metric' },
+      rooms: []
+    };
+    const cfg = config.buildConfig(answers);
+    assert.strictEqual(cfg.weather.latitude, 0);
+    assert.strictEqual(cfg.weather.longitude, 0);
+  });
+
+  it('weather api_key provided → lat/lon pass through', () => {
+    const answers = {
+      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      weather: { api_key: 'test-key', latitude: 40.7128, longitude: -74.0060, units: 'metric' },
+      rooms: []
+    };
+    const cfg = config.buildConfig(answers);
+    assert.strictEqual(cfg.weather.latitude, 40.7128);
+    assert.strictEqual(cfg.weather.longitude, -74.0060);
+  });
+
+  it('validateConfig passes for a 7-room answers object', () => {
+    const roomTypes = ['light', 'sensor_temp', 'sensor_humidity', 'sensor_motion', 'camera', 'switch', 'cover', 'fan'];
+    const answers = {
+      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      weather: { api_key: '', latitude: 0, longitude: 0, units: 'metric' },
+      rooms: [
+        { id: 'livingroom', name: 'Living Room', icon: '🛋️', deviceTypes: roomTypes },
+        { id: 'bedroom', name: 'Bedroom', icon: '🛏️', deviceTypes: ['light', 'sensor_temp'] },
+        { id: 'kitchen', name: 'Kitchen', icon: '🍳', deviceTypes: ['light', 'sensor_temp', 'sensor_humidity'] },
+        { id: 'bathroom', name: 'Bathroom', icon: '🛁', deviceTypes: ['light', 'sensor_motion'] },
+        { id: 'office', name: 'Office', icon: '💻', deviceTypes: ['light', 'sensor_temp'] },
+        { id: 'garage', name: 'Garage', icon: '🚗', deviceTypes: ['light', 'camera', 'sensor_motion'] },
+        { id: 'outdoor', name: 'Outdoor', icon: '🌳', deviceTypes: ['camera', 'sensor_temp', 'sensor_humidity'] }
+      ]
+    };
+    const cfg = config.buildConfig(answers);
+    const validation = config.validateConfig(cfg);
+    assert.strictEqual(validation.ok, true);
+  });
+});
