@@ -12,6 +12,16 @@ const DEVICE_TYPES = [
   { value: 'fan', title: 'Fan', description: 'On/off + speed' }
 ];
 
+// Weather questions are exported so tests can drive the real prompt elements.
+// Note: the number prompts need float:true — prompts' NumberPrompt silently
+// drops '.' and parseInts without it (decimal lat/lon would become integers).
+const WEATHER_QUESTIONS = [
+  { type: 'password', name: 'api_key', message: 'OpenWeatherMap API Key (leave empty to skip)', initial: '' },
+  { type: 'number', name: 'latitude', message: 'Latitude', initial: 0, float: true, round: 6 },
+  { type: 'number', name: 'longitude', message: 'Longitude', initial: 0, float: true, round: 6 },
+  { type: 'select', name: 'units', message: 'Units', choices: [{ title: 'Metric (°C)', value: 'metric' }, { title: 'Imperial (°F)', value: 'imperial' }], initial: 0 }
+];
+
 async function runWizard() {
   console.log('\n🏠 Home Automation Dashboard — First-Time Setup\n');
 
@@ -26,12 +36,7 @@ async function runWizard() {
 
   // Weather
   console.log('\nWeather (optional — for fallback when no local sensors):');
-  const weatherAnswers = await prompts([
-    { type: 'password', name: 'api_key', message: 'OpenWeatherMap API Key (leave empty to skip)', initial: '' },
-    { type: 'number', name: 'latitude', message: 'Latitude', initial: 0, step: 0.0001 },
-    { type: 'number', name: 'longitude', message: 'Longitude', initial: 0, step: 0.0001 },
-    { type: 'select', name: 'units', message: 'Units', choices: [{ title: 'Metric (°C)', value: 'metric' }, { title: 'Imperial (°F)', value: 'imperial' }], initial: 0 }
-  ], { onCancel: () => process.exit(1) });
+  const weatherAnswers = await prompts(WEATHER_QUESTIONS, { onCancel: () => process.exit(1) });
 
   // Rooms
   console.log('\nRooms:');
@@ -88,4 +93,4 @@ async function runWizard() {
   console.log('🚀 Run "npm start" to start the server.\n');
 }
 
-module.exports = { runWizard };
+module.exports = { runWizard, WEATHER_QUESTIONS };

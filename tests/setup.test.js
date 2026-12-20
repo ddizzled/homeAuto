@@ -1,6 +1,9 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
+const { PassThrough } = require('node:stream');
 const config = require('../src/config.js');
+const prompts = require('prompts');
+const setup = require('../src/setup.js');
 
 describe('setup wizard buildConfig', () => {
   it('generates devices from room deviceTypes with correct capabilities', () => {
@@ -107,5 +110,38 @@ describe('setup wizard buildConfig', () => {
     const cfg = config.buildConfig(answers);
     const validation = config.validateConfig(cfg);
     assert.strictEqual(validation.ok, true);
+  });
+});
+
+describe('setup wizard latitude/longitude prompts accept decimals', () => {
+  // Drive the REAL NumberPrompt element via keystrokes (not prompts.inject,
+  // which short-circuits to the raw value and never exercises parsing).
+  // Uses the exported WEATHER_QUESTIONS so the test and wizard stay in sync.
+  // One question at a time: prompts() reuses one readline per call, and a
+  // second element in the same call attaches too late to catch its keystrokes.
+  async function runSinglePromptWithInput(question, typedChars) {
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const p = prompts([{ ...question, stdin, stdout }]);
+    setTimeout(() => {
+      for (const ch of typedChars) stdin.write(ch);
+    }, 10);
+    return p;
+  }
+
+  it('latitude prompt parses decimal input as a float', async () => {
+    const answers = await runSinglePromptWithInput(
+      setup.WEATHER_QUESTIONS.find(q => q.name === 'latitude'),
+      '40.7128\n'
+    );
+    assert.strictEqual(answers.latitude, 40.7128);
+  });
+
+  it('longitude prompt parses negative decimal input as a float', async () => {
+    const answers = await runSinglePromptWithInput(
+      setup.WEATHER_QUESTIONS.find(q => q.name === 'longitude'),
+      '-74.0060\n'
+    );
+    assert.strictEqual(answers.longitude, -74.0060);
   });
 });
