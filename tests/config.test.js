@@ -20,7 +20,8 @@ describe('config module', () => {
     it('returns the default config shape', () => {
       const def = config.defaultConfig();
       assert.deepStrictEqual(def, {
-        mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+        wifi: { ssid: '', password: '' },
+        mqtt: { port: 1883, username: '', password: '' },
         weather: { api_key: '', latitude: 0, longitude: 0, units: 'metric' },
         rooms: []
       });
@@ -35,12 +36,12 @@ describe('config module', () => {
       assert.deepStrictEqual(result.errors, []);
     });
 
-    it('returns ok=false when mqtt.host is empty string', () => {
+    it('returns ok=false when WiFi settings have invalid types', () => {
       const cfg = config.defaultConfig();
-      cfg.mqtt.host = '';
+      cfg.wifi.password = 123;
       const result = config.validateConfig(cfg);
       assert.strictEqual(result.ok, false);
-      assert.ok(result.errors.some(e => e.includes('mqtt.host')));
+      assert.ok(result.errors.some(e => e.includes('wifi.password')));
     });
 
     it('returns ok=false when mqtt.port is 0', () => {
@@ -92,6 +93,18 @@ describe('config module', () => {
     it('loadConfig returns null for nonexistent file', () => {
       const loaded = config.loadConfig(path.join(tmpDir, 'nonexistent.yaml'));
       assert.strictEqual(loaded, null);
+    });
+
+    it('adds empty WiFi settings when loading an older config', () => {
+      fs.writeFileSync(tmpFile, 'mqtt: { host: localhost, port: 1883, username: "", password: "" }\n');
+      const loaded = config.loadConfig(tmpFile);
+      assert.deepStrictEqual(loaded.wifi, { ssid: '', password: '' });
+      assert.strictEqual(Object.hasOwn(loaded.mqtt, 'host'), false);
+    });
+
+    it('omits MQTT host from newly built configurations', () => {
+      const built = config.buildConfig({ mqtt: { host: 'localhost' } });
+      assert.strictEqual(Object.hasOwn(built.mqtt, 'host'), false);
     });
   });
 

@@ -34,10 +34,37 @@ function sanitizeConfig(config) {
   if (sanitized.mqtt) {
     sanitized.mqtt.password = '';
   }
+  if (sanitized.wifi) {
+    sanitized.wifi.ssid = '';
+    sanitized.wifi.password = '';
+  }
   if (sanitized.weather) {
     sanitized.weather.api_key = '';
   }
   return sanitized;
+}
+
+function getLocalSensorWeather(rooms, store) {
+  for (const room of rooms) {
+    const devices = room.devices || [];
+    const temperatureDevice = devices.find(device => device.type === 'sensor_temp');
+    const humidityDevice = devices.find(device => device.type === 'sensor_humidity');
+    if (!temperatureDevice || !humidityDevice) continue;
+
+    const temperatureState = store.get(room.id, 'sensor_temp', temperatureDevice.id)?.state || {};
+    const humidityState = store.get(room.id, 'sensor_humidity', humidityDevice.id)?.state || {};
+    const temperature = temperatureState.temperature ?? temperatureState.value;
+    const humidity = humidityState.humidity ?? humidityState.value;
+    if (typeof temperature !== 'number' || !Number.isFinite(temperature)) continue;
+
+    return {
+      temperature,
+      ...(typeof humidity === 'number' && Number.isFinite(humidity) ? { humidity } : {}),
+      units: 'metric'
+    };
+  }
+
+  return null;
 }
 
 async function startServer() {
@@ -97,7 +124,8 @@ async function startServer() {
 
   // GET /api/weather - current weather
   app.get('/api/weather', async (req, res) => {
-    const weather = await getWeather(config.weather);
+    const weather = getLocalSensorWeather(config.rooms, stateStore) ||
+      await getWeather(config.weather);
     res.json(weather);
   });
 
@@ -236,6 +264,13 @@ async function startServer() {
     const entry = stateStore.get(key.split('/')[0], key.split('/')[1], key.split('/')[2]);
     if (entry) {
       io.emit('state:delta', { key, entry });
+      if (entry.type === 'sensor_temp' || entry.type === 'sensor_humidity') {
+        const weather = getLocalSensorWeather(config.rooms, stateStore);
+        if (weather && JSON.stringify(weather) !== JSON.stringify(lastWeather)) {
+          lastWeather = weather;
+          io.emit('weather', weather);
+        }
+      }
     }
   });
 
@@ -256,7 +291,8 @@ async function startServer() {
 
   // Periodic weather fetch (every 10 minutes)
   async function fetchAndBroadcastWeather() {
-    const weather = await getWeather(config.weather);
+    const weather = getLocalSensorWeather(config.rooms, stateStore) ||
+      await getWeather(config.weather);
     if (JSON.stringify(weather) !== JSON.stringify(lastWeather)) {
       lastWeather = weather;
       io.emit('weather', weather);

@@ -3,3 +3,6 @@ config.yaml
 .env
 *.log
 .DS_Store
+.pio/
+/firmware/esp32_base/include/dashboard_config.h
+/firmware/weatherSensing/include/dashboard_config.h

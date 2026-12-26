@@ -1,6 +1,9 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const { PassThrough } = require('node:stream');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const config = require('../src/config.js');
 const prompts = require('prompts');
 const setup = require('../src/setup.js');
@@ -8,13 +11,15 @@ const setup = require('../src/setup.js');
 describe('setup wizard buildConfig', () => {
   it('generates devices from room deviceTypes with correct capabilities', () => {
     const answers = {
-      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      wifi: { ssid: 'HomeWiFi', password: 'secret' },
+      mqtt: { port: 1883, username: '', password: '' },
       weather: { api_key: '', latitude: 0, longitude: 0, units: 'metric' },
       rooms: [
         { id: 'livingroom', name: 'Living Room', icon: '🛋️', deviceTypes: ['light', 'sensor_temp'] }
       ]
     };
     const cfg = config.buildConfig(answers);
+    assert.deepStrictEqual(cfg.wifi, answers.wifi);
     assert.strictEqual(cfg.rooms.length, 1);
     assert.strictEqual(cfg.rooms[0].id, 'livingroom');
     assert.strictEqual(cfg.rooms[0].devices.length, 2);
@@ -33,7 +38,7 @@ describe('setup wizard buildConfig', () => {
 
   it('derives room id from name (lowercase, underscores)', () => {
     const answers = {
-      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      mqtt: { port: 1883, username: '', password: '' },
       weather: { api_key: '', latitude: 0, longitude: 0, units: 'metric' },
       rooms: [
         { name: 'Master Bedroom', icon: '🛏️', deviceTypes: ['light'] }
@@ -45,7 +50,7 @@ describe('setup wizard buildConfig', () => {
 
   it('derives device name from type (capitalized, underscores to spaces)', () => {
     const answers = {
-      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      mqtt: { port: 1883, username: '', password: '' },
       weather: { api_key: '', latitude: 0, longitude: 0, units: 'metric' },
       rooms: [
         { id: 'test', name: 'Test', icon: '🏠', deviceTypes: ['sensor_temp', 'sensor_humidity', 'sensor_motion'] }
@@ -58,7 +63,7 @@ describe('setup wizard buildConfig', () => {
 
   it('camera device gets stream_url: \'\'', () => {
     const answers = {
-      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      mqtt: { port: 1883, username: '', password: '' },
       weather: { api_key: '', latitude: 0, longitude: 0, units: 'metric' },
       rooms: [
         { id: 'test', name: 'Test', icon: '🏠', deviceTypes: ['camera'] }
@@ -72,7 +77,7 @@ describe('setup wizard buildConfig', () => {
 
   it('weather api_key empty → lat/lon set to 0', () => {
     const answers = {
-      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      mqtt: { port: 1883, username: '', password: '' },
       weather: { api_key: '', latitude: 40.7128, longitude: -74.0060, units: 'metric' },
       rooms: []
     };
@@ -83,7 +88,7 @@ describe('setup wizard buildConfig', () => {
 
   it('weather api_key provided → lat/lon pass through', () => {
     const answers = {
-      mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+      mqtt: { port: 1883, username: '', password: '' },
       weather: { api_key: 'test-key', latitude: 40.7128, longitude: -74.0060, units: 'metric' },
       rooms: []
     };
@@ -113,6 +118,14 @@ describe('setup wizard buildConfig', () => {
   });
 });
 
+it('does not prompt the user for an MQTT broker host', () => {
+  assert.deepStrictEqual(setup.MQTT_QUESTIONS.map(question => question.name), [
+    'port',
+    'username',
+    'password'
+  ]);
+});
+
 describe('setup wizard latitude/longitude prompts accept decimals', () => {
   // Drive the REAL NumberPrompt element via keystrokes (not prompts.inject,
   // which short-circuits to the raw value and never exercises parsing).
@@ -135,6 +148,30 @@ describe('setup wizard latitude/longitude prompts accept decimals', () => {
       '40.7128\n'
     );
     assert.strictEqual(answers.latitude, 40.7128);
+  });
+
+  describe('WiFi setup preserves existing config', () => {
+    it('updates WiFi without replacing MQTT, weather, or rooms', async () => {
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'wifi-setup-'));
+      const configPath = path.join(directory, 'config.yaml');
+      const existing = config.defaultConfig();
+      existing.mqtt.host = 'legacy.local';
+      existing.rooms = [{ id: 'livingroom', name: 'Living Room', icon: '🏠', devices: [] }];
+      config.saveConfig(existing, configPath);
+
+      try {
+        await setup.runWifiSetup(configPath, async questions => {
+          assert.strictEqual(questions.find(question => question.name === 'password').type, 'password');
+          return { ssid: 'Home WiFi', password: 'local-test-password' };
+        });
+        const saved = config.loadConfig(configPath);
+        assert.deepStrictEqual(saved.wifi, { ssid: 'Home WiFi', password: 'local-test-password' });
+        assert.strictEqual(Object.hasOwn(saved.mqtt, 'host'), false);
+        assert.deepStrictEqual(saved.rooms, existing.rooms);
+      } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+      }
+    });
   });
 
   it('longitude prompt parses negative decimal input as a float', async () => {

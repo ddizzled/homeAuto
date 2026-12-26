@@ -1,23 +1,40 @@
 # ESP32 Firmware
 
-Arduino sketches for the dashboard's ESP32 devices. Devices talk **MQTT** to the
-Raspberry Pi broker and support **OTA firmware updates** pushed from the dashboard.
+PlatformIO C++ firmware for the dashboard's ESP32 devices. Devices talk
+**MQTT** to the Raspberry Pi broker and support **OTA firmware updates** pushed
+from the dashboard.
 
 ## Folder layout
 
 ```
 firmware/
+├── generate_config.py # shared PlatformIO pre-build config loader
+├── scripts/
+│   └── generate_config.js # reads config.yaml and emits C++ defines
 ├── esp32_base/       # template for all non-camera devices (light, switch,
 │   │                 #   cover, fan, sensor_temp, sensor_humidity, sensor_motion)
-│   └── esp32_base.ino
+│   ├── include/      # device settings + generated dashboard config
+│   ├── platformio.ini
+│   └── src/esp32_base.cpp
+├── weatherSensing/   # DHT11 weather sensor MQTT firmware (PlatformIO)
+│   ├── include/      # sensor settings + generated dashboard config
+│   ├── platformio.ini
+│   └── src/weatherSensing.cpp
 └── esp32_cam/        # ESP32-CAM (OV2640) stream server — see esp32_cam/README.md
     └── README.md
 ```
 
-One sketch, many devices: `esp32_base.ino` is a single template. Per-device
-behavior is entirely driven by the `#define`s at the top of the file — the
-`DEVICE_TYPE` at compile time selects the command/state payload shape and which
-pins are driven.
+All checked-in ESP32 firmware source files are C++ (`.cpp`) and build with
+PlatformIO. `esp32_base.cpp` is a template for controllable and generic sensor
+devices; its editable device and GPIO settings are in `esp32_base/include/device_config.h`.
+Each project builds a complete image: flash `weatherSensing` to the DHT11
+weather node, or `esp32_base` to a different device. Do not upload both
+projects to the same ESP32.
+
+The base project's room/device type/id remain manually selected in
+`device_config.h`; both projects generate WiFi and MQTT settings from the
+repository's `config.yaml`. The weather project additionally derives its
+temperature/humidity topics from the configured sensor pair.
 
 ## MQTT topics
 
@@ -48,44 +65,66 @@ State/command keys per type (match `src/devices.js`):
 
 ## Building & flashing (esp32_base)
 
-### Arduino IDE
+Set the device type, room/id, and GPIOs in
+`firmware/esp32_base/include/device_config.h`. WiFi and MQTT settings are
+generated from `config.yaml`; if WiFi has not been configured yet, run this
+from the repository root and answer the prompts:
 
-1. **Boards:** install **esp32 by Espressif Systems** (Boards Manager URL:
-   `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`).
-2. **Libraries:** Library Manager → install **PubSubClient** (Nick O'Leary) and
-   **ArduinoJson** (Benoit Blanchon, v7).
-3. Open `firmware/esp32_base/esp32_base.ino`.
-4. Edit the defines block:
-   ```cpp
-   #define DEVICE_ROOM   "livingroom"   // room id from config.yaml
-   #define DEVICE_TYPE   "light"        // see type table above
-   #define DEVICE_ID     "main"         // device id from config.yaml
-   #define WIFI_SSID     "your_wifi_ssid"
-   #define WIFI_PASS     "your_wifi_password"
-   #define MQTT_HOST     "100.x.y.z"    // Pi's Tailscale IP (or LAN IP)
-   ```
-5. **Tools → Board:** *ESP32 Dev Module*; **Partition Scheme:** *Default 4MB
-   with spiffs* (or *Minimal SPIFFS (Large APPS with OTA)* if the sketch grows).
-6. Sketch → Upload. First flash is over USB; afterwards you can update over the air.
-
-### PlatformIO (optional alternative)
-
-```ini
-[env:esp32]
-platform = espressif32
-board = esp32dev
-framework = arduino
-monitor_speed = 115200
-lib_deps =
-    knolleary/PubSubClient@^2.8
-    bblanchon/ArduinoJson@^7.0.0
+```sh
+npm run setup:wifi
 ```
 
-Copy the `.ino` as `src/main.cpp`-equivalent (PlatformIO accepts `src/main.ino`
-with `#include <Arduino.h>` implicit; simplest is to keep an Arduino-style
-layout and let PlatformIO process the `.ino`).
+Then build/upload from the project directory:
 
-## First-boot behavior
+```bash
+cd firmware/esp32_base
+pio run
+pio run -t upload
+pio device monitor
+```
+
+## DHT11 weather sensor (PlatformIO)
+
+`weatherSensing/` is a self-contained ESP32 PlatformIO project for the DHT11.
+At build time, it reads the repository's `config.yaml` and generates its MQTT
+and WiFi credentials plus temperature/humidity device topics from the unique room
+containing one `sensor_temp` and one `sensor_humidity`. It fails the build with
+an actionable error if that pair is missing or ambiguous. These values are
+embedded at build time; the ESP32 does not fetch or parse the YAML at runtime.
+The generated `include/dashboard_config.h` is ignored by Git because it
+contains network credentials.
+Firmware uses `raspberrypi.local` to reach the broker on the Pi; `localhost`
+would refer to the ESP32 itself. The Pi must retain the default `raspberrypi`
+hostname with mDNS/Avahi enabled. If its hostname differs, update
+`DEVICE_MQTT_HOST` in `src/config.js` to the Pi's `.local` hostname.
+
+From the repository root, configure WiFi if needed and ensure the Node
+dependencies (including `js-yaml`) are installed:
+
+```bash
+npm run setup:wifi
+npm install
+```
+
+If already configured, skip `npm run setup:wifi`. Adjust the DHT pin/type in
+`firmware/weatherSensing/include/sensor_config.h` if your wiring differs, then
+build/upload:
+
+```bash
+cd firmware/weatherSensing
+pio run
+pio run -t upload
+pio device monitor
+```
+
+The default sensor is connected to GPIO 4 and uses DHT11 timing. It publishes
+a state update immediately after a valid reading and every 30 seconds
+thereafter, so both dashboard sensor cards remain online. Install the DHT11
+data line's pull-up resistor if it is not built into the sensor module.
+The dashboard header uses these local readings when available, falling back to
+OpenWeatherMap only when no local temperature reading has arrived.
+
+## First-boot behavior (esp32_base)
 
 1. Joins WiFi (retries every 5 s until up)
 2. Connects MQTT with a unique client id (`<deviceKey>-<mac>`), subscribes to
@@ -95,7 +134,7 @@ layout and let PlatformIO process the `.ino`).
 4. Publishes full state; thereafter publishes on every cmd and a heartbeat
    every 30 s (the server marks the device offline after 90 s of silence)
 
-## OTA updates
+## OTA updates (esp32_base)
 
 Pushed from the dashboard (device card → *Update* → pick version) or via API:
 
@@ -103,15 +142,14 @@ Pushed from the dashboard (device card → *Update* → pick version) or via API
 POST /api/ota/request   { deviceKey, deviceType, version }
 ```
 
-The server (src/ota.js) reads `public/firmware/<deviceType>_v<version>.bin`,
+The server (`src/ota.js`) reads `public/firmware/<deviceType>_v<version>.bin`,
 computes `sha256`, and publishes the firmware URL to
 `home/ota/<deviceKey>/firmware`. The device:
 
 1. HTTP-GETs the `.bin` (server also serves `public/firmware/` statically)
-2. Hashes the stream with mbedtls sha256 while writing to the OTA partition
-3. Compares against the published checksum — mismatch aborts (old firmware
-   keeps running)
-4. `Update.end(true)` → reboots into the new image, publishes fresh discovery
+2. Streams the image to the OTA partition while `Update` checks its SHA-256
+   against the published checksum — mismatch aborts
+3. `Update.end(true)` → reboots into the new image, publishes fresh discovery
 
 Progress is published to `home/ota/<deviceKey>/progress`
 (`{status: "downloading", percent}` … `{status: "done", percent: 100}`) and

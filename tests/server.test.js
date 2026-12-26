@@ -17,8 +17,10 @@ describe('server module', () => {
     const tmpConfig = path.join(tmpDir, 'config.yaml');
 
     const configContent = `
+wifi:
+  ssid: test-network
+  password: test-wifi-password
 mqtt:
-  host: localhost
   port: 1883
   username: testuser
   password: testpass
@@ -40,6 +42,9 @@ rooms:
       - id: sensor1
         type: sensor_temp
         name: Temperature Sensor
+      - id: humidity1
+        type: sensor_humidity
+        name: Humidity Sensor
   - id: bedroom
     name: Bedroom
     icon: "🛏️"
@@ -81,17 +86,18 @@ rooms:
   });
 
   describe('GET /api/config', () => {
-    it('returns 200 with sanitized config (no mqtt password, no weather api_key)', async () => {
+    it('returns 200 with sanitized config (no WiFi/MQTT passwords or weather api_key)', async () => {
       const response = await fetch(`${baseUrl}/api/config`);
       assert.strictEqual(response.status, 200);
 
       const config = await response.json();
       assert.ok(config.mqtt);
-      assert.strictEqual(config.mqtt.host, 'localhost');
+      assert.strictEqual(Object.hasOwn(config.mqtt, 'host'), false);
       assert.strictEqual(config.mqtt.port, 1883);
       assert.strictEqual(config.mqtt.username, 'testuser');
       // Password should be sanitized
       assert.ok(!config.mqtt.password || config.mqtt.password === '');
+      assert.deepStrictEqual(config.wifi, { ssid: '', password: '' });
 
       assert.ok(config.weather);
       assert.strictEqual(config.weather.latitude, 40.7128);
@@ -112,8 +118,8 @@ rooms:
 
       const state = await response.json();
       assert.ok(Array.isArray(state));
-      // Should have 3 devices from config
-      assert.strictEqual(state.length, 3);
+      // Should have 4 devices from config
+      assert.strictEqual(state.length, 4);
 
       // Check device structure
       const light = state.find(d => d.type === 'light' && d.id === 'light1');
@@ -122,6 +128,7 @@ rooms:
       assert.strictEqual(light.name, 'Main Light');
       assert.ok(light.capabilities);
       assert.strictEqual(light.capabilities.supports_brightness, true);
+      assert.ok(state.find(d => d.type === 'sensor_humidity' && d.id === 'humidity1'));
 
       const camera = state.find(d => d.type === 'camera' && d.id === 'cam1');
       assert.ok(camera);
@@ -130,17 +137,22 @@ rooms:
   });
 
   describe('GET /api/weather', () => {
-    it('returns 200 with object or null', async () => {
+    it('returns configured local sensor readings when available', async () => {
+      serverModule.getStateStore().applyState('livingroom', 'sensor_temp', 'sensor1', {
+        temperature: 21.7
+      });
+      serverModule.getStateStore().applyState('livingroom', 'sensor_humidity', 'humidity1', {
+        humidity: 48
+      });
+
       const response = await fetch(`${baseUrl}/api/weather`);
       assert.strictEqual(response.status, 200);
-
       const weather = await response.json();
-      // Weather can be null (if API fails) or an object with temperature/humidity
-      assert.ok(weather === null || (typeof weather === 'object' && weather !== null));
-      if (weather) {
-        assert.ok(typeof weather.temperature === 'number');
-        assert.ok(typeof weather.humidity === 'number');
-      }
+      assert.deepStrictEqual(weather, {
+        temperature: 21.7,
+        humidity: 48,
+        units: 'metric'
+      });
     });
   });
 
@@ -176,7 +188,7 @@ rooms:
     it('receives state:full on connect', async () => {
       const stateFull = await stateFullPromise;
       assert.ok(Array.isArray(stateFull));
-      assert.strictEqual(stateFull.length, 3);
+      assert.strictEqual(stateFull.length, 4);
     });
 
     it('receives config on connect', async () => {
@@ -184,6 +196,18 @@ rooms:
       assert.ok(config.mqtt);
       assert.ok(config.weather);
       assert.ok(Array.isArray(config.rooms));
+    });
+
+    it('broadcasts updated local sensor readings as weather', async () => {
+      const weatherPromise = new Promise(resolve => socket.once('weather', resolve));
+      serverModule.getStateStore().applyState('livingroom', 'sensor_temp', 'sensor1', {
+        temperature: 22.3
+      });
+
+      const weather = await weatherPromise;
+      assert.strictEqual(weather.temperature, 22.3);
+      assert.strictEqual(weather.humidity, 48);
+      assert.strictEqual(weather.units, 'metric');
     });
   });
 

@@ -1,5 +1,12 @@
 const prompts = require('prompts');
-const { loadConfig, saveConfig, validateConfig, buildConfig, CONFIG_PATH } = require('./config.js');
+const {
+  loadConfig,
+  saveConfig,
+  validateConfig,
+  buildConfig,
+  CONFIG_PATH,
+  DEVICE_MQTT_HOST
+} = require('./config.js');
 
 const DEVICE_TYPES = [
   { value: 'light', title: 'Light', description: 'On/off + brightness + color temp' },
@@ -22,17 +29,31 @@ const WEATHER_QUESTIONS = [
   { type: 'select', name: 'units', message: 'Units', choices: [{ title: 'Metric (°C)', value: 'metric' }, { title: 'Imperial (°F)', value: 'imperial' }], initial: 0 }
 ];
 
+const WIFI_QUESTIONS = [
+  {
+    type: 'text',
+    name: 'ssid',
+    message: 'WiFi network name (SSID)',
+    validate: value => value.trim() ? true : 'SSID is required'
+  },
+  { type: 'password', name: 'password', message: 'WiFi password (leave empty for open networks)', initial: '' }
+];
+
+const MQTT_QUESTIONS = [
+  { type: 'number', name: 'port', message: 'Port', initial: 1883, min: 1, max: 65535 },
+  { type: 'text', name: 'username', message: 'Username (optional)', initial: '' },
+  { type: 'password', name: 'password', message: 'Password (optional)', initial: '' }
+];
+
 async function runWizard() {
   console.log('\n🏠 Home Automation Dashboard — First-Time Setup\n');
 
+  console.log('WiFi for ESP32 devices:');
+  const wifiAnswers = await prompts(WIFI_QUESTIONS, { onCancel: () => process.exit(1) });
+
   // MQTT
-  console.log('MQTT Broker:');
-  const mqttAnswers = await prompts([
-    { type: 'text', name: 'host', message: 'Host', initial: 'localhost' },
-    { type: 'number', name: 'port', message: 'Port', initial: 1883, min: 1, max: 65535 },
-    { type: 'text', name: 'username', message: 'Username (optional)', initial: '' },
-    { type: 'password', name: 'password', message: 'Password (optional)', initial: '' }
-  ], { onCancel: () => process.exit(1) });
+  console.log(`MQTT Broker (runs on this Raspberry Pi; ESP32 uses ${DEVICE_MQTT_HOST}):`);
+  const mqttAnswers = await prompts(MQTT_QUESTIONS, { onCancel: () => process.exit(1) });
 
   // Weather
   console.log('\nWeather (optional — for fallback when no local sensors):');
@@ -74,6 +95,7 @@ async function runWizard() {
   }
 
   const answers = {
+    wifi: wifiAnswers,
     mqtt: mqttAnswers,
     weather: weatherAnswers,
     rooms
@@ -93,4 +115,31 @@ async function runWizard() {
   console.log('🚀 Run "npm start" to start the server.\n');
 }
 
-module.exports = { runWizard, WEATHER_QUESTIONS };
+async function runWifiSetup(configPath = CONFIG_PATH, prompt = prompts) {
+  const config = loadConfig(configPath);
+  if (!config) {
+    throw new Error('No config.yaml found. Run "npm run setup" first.');
+  }
+
+  console.log('\nESP32 WiFi Configuration\n');
+  const wifiAnswers = await prompt(WIFI_QUESTIONS, { onCancel: () => process.exit(1) });
+  config.wifi = wifiAnswers;
+
+  const validation = validateConfig(config);
+  if (!validation.ok) {
+    throw new Error(`Configuration validation failed:\n${validation.errors.map(error => `  - ${error}`).join('\n')}`);
+  }
+
+  saveConfig(config, configPath);
+  console.log('\n✅ WiFi settings saved to config.yaml\n');
+}
+
+module.exports = { runWizard, runWifiSetup, WIFI_QUESTIONS, MQTT_QUESTIONS, WEATHER_QUESTIONS };
+
+if (require.main === module) {
+  const setup = process.argv.includes('--wifi-only') ? runWifiSetup : runWizard;
+  setup().catch(error => {
+    console.error('\n❌ Setup failed:', error.message);
+    process.exitCode = 1;
+  });
+}

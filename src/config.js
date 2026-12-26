@@ -4,13 +4,15 @@ const yaml = require('js-yaml');
 
 /** @type {string} */
 const CONFIG_PATH = path.resolve(__dirname, '..', 'config.yaml');
+const DEVICE_MQTT_HOST = 'raspberrypi.local';
 
 /**
  * @returns {object}
  */
 function defaultConfig() {
   return {
-    mqtt: { host: 'localhost', port: 1883, username: '', password: '' },
+    wifi: { ssid: '', password: '' },
+    mqtt: { port: 1883, username: '', password: '' },
     weather: { api_key: '', latitude: 0, longitude: 0, units: 'metric' },
     rooms: []
   };
@@ -28,12 +30,20 @@ function validateConfig(config) {
     return { ok: false, errors };
   }
 
+  if (!config.wifi || typeof config.wifi !== 'object') {
+    errors.push('wifi section is required');
+  } else {
+    if (typeof config.wifi.ssid !== 'string') {
+      errors.push('wifi.ssid must be a string');
+    }
+    if (typeof config.wifi.password !== 'string') {
+      errors.push('wifi.password must be a string');
+    }
+  }
+
   if (!config.mqtt || typeof config.mqtt !== 'object') {
     errors.push('mqtt section is required');
   } else {
-    if (typeof config.mqtt.host !== 'string' || config.mqtt.host === '') {
-      errors.push('mqtt.host must be a non-empty string');
-    }
     if (typeof config.mqtt.port !== 'number' || config.mqtt.port <= 0 || config.mqtt.port > 65535) {
       errors.push('mqtt.port must be a valid port number (1-65535)');
     }
@@ -120,7 +130,14 @@ function saveConfig(config, filePath = CONFIG_PATH) {
 function loadConfig(filePath = CONFIG_PATH) {
   try {
     const content = fs.readFileSync(filePath, 'utf8');
-    return yaml.load(content);
+    const config = yaml.load(content);
+    if (config && typeof config === 'object' && !Object.prototype.hasOwnProperty.call(config, 'wifi')) {
+      config.wifi = { ssid: '', password: '' };
+    }
+    if (config?.mqtt && typeof config.mqtt === 'object') {
+      delete config.mqtt.host;
+    }
+    return config;
   } catch (e) {
     if (e.code === 'ENOENT') return null;
     throw e;
@@ -133,7 +150,9 @@ function loadConfig(filePath = CONFIG_PATH) {
  */
 function buildConfig(answers) {
   const cfg = defaultConfig();
+  cfg.wifi = { ...cfg.wifi, ...answers.wifi };
   cfg.mqtt = { ...cfg.mqtt, ...answers.mqtt };
+  delete cfg.mqtt.host;
 
   // Weather: if no api_key, zero out lat/lon
   if (!answers.weather?.api_key) {
@@ -203,6 +222,7 @@ function getDefaultCapabilities(type) {
 
 module.exports = {
   CONFIG_PATH,
+  DEVICE_MQTT_HOST,
   defaultConfig,
   validateConfig,
   saveConfig,

@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "setup": "node src/setup.js",
+    "setup:wifi": "node src/setup.js --wifi-only",
     "test": "node --test tests/"
   },
   "repository": {

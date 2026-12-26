@@ -1,9 +1,10 @@
 /*
- * esp32_base.ino — Home automation firmware template for ESP32 devices
+ * esp32_base.cpp — Home automation firmware template for ESP32 devices
  *
  * Part of the Raspberry Pi 5 home automation dashboard. Flash this sketch to
- * any ESP32 (light, switch, cover, fan, sensor nodes) and set the #defines
- * below per device. The device:
+ * any ESP32 (light, switch, cover, fan, sensor nodes). Set the per-device
+ * options in include/device_config.h. WiFi and MQTT settings are generated
+ * from the repository config.yaml. The device:
  *
  *   - Connects to WiFi and the MQTT broker (both auto-reconnect, non-blocking)
  *   - Publishes retained discovery on boot/reconnect: version, rssi, uptime
@@ -23,51 +24,24 @@
  *   home/ota/<room>_<type>_<id>/firmware (broker → device)
  *   home/ota/<room>_<type>_<id>/progress (device → broker)
  *
- * Libraries (Arduino Library Manager):
- *   - PubSubClient by Nick O'Leary (v2.8+)
+ * Libraries are installed by PlatformIO from platformio.ini:
+ *   - PubSubClient by Nick O'Leary
  *   - ArduinoJson by Benoit Blanchon (v7)
  *
  * Board: "ESP32 Dev Module". Partition scheme: one with OTA slots, e.g.
  * "Default 4MB with spiffs" or "Minimal SPIFFS (Large APPS with OTA)".
- * Works with the ESP32 Arduino core 2.x and 3.x (ledc API is version-guarded).
+ * Uses the ESP32 Arduino core 4.x through the PlatformIO espressif32 9.x platform.
  */
 
+#include <Arduino.h>
 #include <WiFi.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <Update.h>
 #include <esp_arduino_version.h>
-#include <mbedtls/md.h>
-
-// ============================ Per-device defines =============================
-// EDIT THESE for every device you flash. deviceKey in the dashboard is
-// `<room>_<type>_<id>` and must match what the setup wizard generated.
-#define DEVICE_ROOM   "livingroom"   // room id from config.yaml
-#define DEVICE_TYPE   "light"        // light switch cover fan sensor_temp sensor_humidity sensor_motion
-#define DEVICE_ID     "main"         // device id from config.yaml
-#define DEVICE_VER    "1.0.0"        // firmware version, reported in discovery
-
-#define WIFI_SSID     "your_wifi_ssid"
-#define WIFI_PASS     "your_wifi_password"
-#define MQTT_HOST     "100.x.y.z"    // Pi's Tailscale IP (or LAN IP), e.g. 100.101.102.103
-#define MQTT_PORT     1883
-
-// ============================ GPIO / hardware pins ===========================
-// Map DEVICE_TYPE to the pins you wired. Adjust freely:
-//   light      → relay on PIN_RELAY, PWM brightness on PIN_PWM
-//   switch     → relay on PIN_RELAY
-//   fan        → relay on PIN_RELAY, PWM speed on PIN_PWM
-//   cover      → up relay PIN_COVER_UP, down relay PIN_COVER_DOWN (never both on)
-//   sensor_*   → no outputs; fill in readSensors() below
-#define PIN_RELAY       2
-#define PIN_PWM         4            // brightness (light) / speed (fan)
-#define PIN_COVER_UP    2
-#define PIN_COVER_DOWN  4
-#define COVER_TRAVEL_MS 15000UL      // full open↔close travel time; tune to your actuator
-#define MOTION_PIN      15           // PIR input (sensor_motion)
-#define PWM_FREQ        1000
-#define PWM_RES         8            // 0-255 duty
+#include "device_config.h"
+#include "dashboard_config.h"
 
 // ============================ Timing constants ===============================
 const uint32_t HEARTBEAT_MS      = 30000;   // matches server offline sweep math
@@ -88,6 +62,20 @@ static void pwmWrite(uint32_t duty)  { ledcWrite(0, duty); }
 
 WiFiClient    wifiClient;
 PubSubClient  mqtt(wifiClient);
+
+void onMqttMessage(char* topic, byte* payload, unsigned int length);
+void connectMqtt();
+void tickCover();
+void readSensors();
+void publishState(bool heartbeat);
+void publishDiscovery();
+static bool isType(const char* type);
+void applyCmd(const JsonDocument& cmd);
+static uint8_t percentToDuty(int percent);
+void startCoverMove();
+void handleOta(const JsonDocument& msg);
+void otaProgress(const char* status, int percent);
+void otaProgress(const char* status, const String& detail);
 
 // ------------------------------- Device state -------------------------------
 bool     stateOn         = false;   // light / switch / fan relay state
@@ -173,7 +161,13 @@ void connectMqtt() {
   // devices flashed with the same defines don't fight for the session.
   String clientId = String(DEVICE_ROOM) + "_" + DEVICE_TYPE + "_" + DEVICE_ID
                   + "-" + String((uint32_t)(ESP.getEfuseMac() >> 32), HEX);
-  if (mqtt.connect(clientId.c_str())) {
+  bool connected;
+  if (MQTT_USERNAME[0] != '\0' || MQTT_PASSWORD[0] != '\0') {
+    connected = mqtt.connect(clientId.c_str(), MQTT_USERNAME, MQTT_PASSWORD);
+  } else {
+    connected = mqtt.connect(clientId.c_str());
+  }
+  if (connected) {
     Serial.println("[MQTT] Connected");
     String cmdTopic = String("home/") + DEVICE_ROOM + "/" + DEVICE_TYPE + "/" + DEVICE_ID + "/cmd";
     mqtt.subscribe(cmdTopic.c_str());
@@ -246,7 +240,7 @@ void onMqttMessage(char* topic, byte* payload, unsigned int length) {
 
 static bool isType(const char* t) { return strcmp(DEVICE_TYPE, t) == 0; }
 
-void applyCmd(JsonDocumentConstRef cmd) {
+void applyCmd(const JsonDocument& cmd) {
   if (isType("light")) {
     if (!cmd["on"].isNull())         stateOn = cmd["on"].as<bool>();
     if (!cmd["brightness"].isNull()) stateBrightness = percentToDuty(cmd["brightness"].as<int>());
@@ -307,7 +301,7 @@ void readSensors() {
 // Broker → device: {url, version, checksum:"sha256:<hex>"} on
 // home/ota/<deviceKey>/firmware. Flow: HTTP GET the .bin, hash while
 // streaming, compare to checksum, Update.write, reboot.
-void handleOta(JsonDocumentConstRef msg) {
+void handleOta(const JsonDocument& msg) {
   const char* url      = msg["url"]      | "";
   const char* version  = msg["version"]  | "";
   const char* checksum = msg["checksum"] | "";   // "sha256:<64 hex chars>"
@@ -347,13 +341,14 @@ void handleOta(JsonDocumentConstRef msg) {
     http.end();
     return;
   }
+  if (!Update.setSHA256(checksum + 7)) {
+    otaProgress("error", "invalid sha256 checksum");
+    Update.abort();
+    http.end();
+    return;
+  }
 
   uint8_t buf[1024];
-  uint8_t hash[32];
-  mbedtls_sha256_context sha;
-  mbedtls_sha256_init(&sha);
-  mbedtls_sha256_starts_ret(&sha, 0);
-
   size_t written = 0;
   uint32_t lastReport = 0;
   uint32_t lastDataMs = millis();
@@ -367,10 +362,8 @@ void handleOta(JsonDocumentConstRef msg) {
     lastDataMs = millis();
     size_t n = stream->readBytes(buf, (avail < sizeof(buf)) ? avail : sizeof(buf));
     if (n == 0) break;
-    mbedtls_sha256_update_ret(&sha, buf, n);
     if (Update.write(buf, n) != n) {
       otaProgress("error", "flash write failed");
-      mbedtls_sha256_free(&sha);
       Update.abort();
       http.end();
       return;
@@ -381,8 +374,6 @@ void handleOta(JsonDocumentConstRef msg) {
       otaProgress("downloading", written * 100 / total);
     }
   }
-  mbedtls_sha256_final_ret(&sha, hash);
-  mbedtls_sha256_free(&sha);
   http.end();
 
   if (written != (size_t)total) {
@@ -392,22 +383,7 @@ void handleOta(JsonDocumentConstRef msg) {
     return;
   }
 
-  // Verify sha256 against the checksum the server computed (src/ota.js).
-  String expect = String(checksum + 7);   // strip "sha256:"
-  expect.toLowerCase();
-  String got;
-  char hex[3];
-  for (int i = 0; i < 32; i++) {
-    snprintf(hex, sizeof(hex), "%02x", hash[i]);
-    got += hex;
-  }
-  if (got != expect) {
-    Serial.printf("[OTA] Checksum mismatch: %s != %s\n", got.c_str(), expect.c_str());
-    otaProgress("error", "checksum mismatch");
-    Update.abort();
-    return;
-  }
-
+  // Update.end() verifies the streamed SHA-256 digest before activating the image.
   if (!Update.end(true)) {                 // true = set the new boot partition
     otaProgress("error", Update.errorString());
     return;

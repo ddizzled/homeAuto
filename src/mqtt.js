@@ -15,8 +15,8 @@ class MqttClient {
     this.config = config;
     this.shouldReconnect = options.autoReconnect !== false;
 
-    const { host, port, username, password } = this.config.mqtt;
-    const url = `mqtt://${host}:${port}`;
+    const { port, username, password } = this.config.mqtt;
+    const url = `mqtt://localhost:${port}`;
     const mqttOptions = {
       reconnectPeriod: this.shouldReconnect ? 1000 : 0, // library handles reconnect
     };

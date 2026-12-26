@@ -30,7 +30,7 @@ module.exports = {
       if (!result.checksum) throw new Error('Should have checksum');
       if (!result.checksum.startsWith('sha256:')) throw new Error('Checksum should start with sha256:');
 
-      const expectedUrl = 'http://localhost:3000/firmware/light_v1.0.0.bin';
+      const expectedUrl = 'http://raspberrypi.local:3000/firmware/light_v1.0.0.bin';
       if (result.url !== expectedUrl) throw new Error(`URL mismatch: ${result.url} vs ${expectedUrl}`);
 
       if (mockMqtt.published.length !== 1) throw new Error('Should have published once');

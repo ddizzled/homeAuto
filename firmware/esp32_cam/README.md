@@ -27,6 +27,12 @@ CameraWebServer** as the base, then:
 
 ### 1. WiFi / defines
 
+The camera sketch is a guide only; no camera PlatformIO project is checked in.
+For the two checked-in PlatformIO projects, WiFi credentials come from the
+`wifi` section of `config.yaml` and are generated into an ignored header at
+build time. If building the upstream CameraWebServer example separately, use
+the same credentials entered by `npm run setup` in its WiFi definitions.
+
 ```cpp
 #define DEVICE_ROOM "livingroom"
 #define DEVICE_TYPE "camera"
@@ -34,7 +40,7 @@ CameraWebServer** as the base, then:
 #define DEVICE_VER  "1.0.0"
 #define WIFI_SSID   "your_wifi_ssid"
 #define WIFI_PASS   "your_wifi_password"
-#define MQTT_HOST   "100.x.y.z"    // Pi's Tailscale IP (or LAN IP)
+#define MQTT_HOST   "raspberrypi.local" // Pi hostname reachable on the LAN
 ```
 
 ### 2. Stream server on port 81
@@ -69,7 +75,7 @@ works on the same LAN/Tailscale network; don't use `.local` mDNS hostnames
 (the Pi's HTTP proxy follows the URL verbatim).
 
 Also subscribe `home/ota/<room>_<type>_<id>/firmware` exactly as in
-`esp32_base.ino` — the OTA handler code (HTTP GET → sha256 verify →
+`esp32_base.cpp` — the OTA handler code (HTTP GET → sha256 verify →
 `Update.write` → reboot) is identical and can be copied verbatim.
 
 ### 4. Heartbeat

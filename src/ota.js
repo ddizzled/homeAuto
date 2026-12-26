@@ -1,14 +1,14 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { DEVICE_MQTT_HOST } = require('./config.js');
 
 class OtaManager {
   constructor(mqttClient, config) {
     this.mqttClient = mqttClient;
     this.config = config;
     const port = process.env.PORT || 3000;
-    const host = config.mqtt?.host || 'localhost';
-    this.baseUrl = `http://${host}:${port}`;
+    this.baseUrl = `http://${DEVICE_MQTT_HOST}:${port}`;
   }
 
   async requestFirmware(deviceKey, deviceType, version) {

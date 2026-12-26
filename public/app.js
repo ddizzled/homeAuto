@@ -60,7 +60,7 @@
       return;
     }
     const temp = w.temperature != null ? w.temperature : w.temp;
-    const units = (config && config.weather && config.weather.units) || w.units || 'metric';
+    const units = w.units || (config && config.weather && config.weather.units) || 'metric';
     const unitChar = units === 'imperial' ? 'F' : 'C';
     const humidity = w.humidity != null ? ` · ${Math.round(w.humidity)}%` : '';
     weatherIconEl.textContent = '🌡️';
@@ -206,7 +206,8 @@
     const card = baseCardShell(d);
     const body = card.querySelector('.card__body');
     const icon = d.type === 'sensor_temp' ? '🌡️' : '💧';
-    const val = entry.state && (entry.state.temperature != null ? entry.state.temperature : entry.state.value);
+    const stateKey = d.type === 'sensor_temp' ? 'temperature' : 'humidity';
+    const val = entry.state && (entry.state[stateKey] != null ? entry.state[stateKey] : entry.state.value);
     body.innerHTML =
       `<div class="card__icon">${icon}</div>
        <div class="card__value">${esc(fmtVal(val))}<span class="card__unit"> ${unit}</span></div>`;
@@ -418,7 +419,8 @@
         if (valEl) {
           const unitEl = valEl.querySelector('.card__unit');
           const unit = unitEl ? unitEl.textContent : '';
-          valEl.innerHTML = `${esc(fmtVal(st.temperature != null ? st.temperature : st.value))}<span class="card__unit">${esc(unit)}</span>`;
+          const stateKey = entry.type === 'sensor_temp' ? 'temperature' : 'humidity';
+          valEl.innerHTML = `${esc(fmtVal(st[stateKey] != null ? st[stateKey] : st.value))}<span class="card__unit">${esc(unit)}</span>`;
         }
         break;
       }
