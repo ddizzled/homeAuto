@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
+#include <ESPmDNS.h>
 #include "dashboard_config.h"
 #include "sensor_config.h"
 
@@ -23,6 +24,8 @@ uint32_t lastWifiAttempt = 0;
 uint32_t lastMqttAttempt = 0;
 bool hasValidReading = false;
 bool hasPublishedState = false;
+bool mdnsStarted = false;
+bool wifiWasConnected = false;
 
 void dhtSetup() {
   dht.begin();
@@ -80,6 +83,25 @@ void publishState() {
 }
 
 void connectMqtt() {
+  if (!mdnsStarted) {
+    Serial.println("[mDNS] Not initialized; cannot resolve MQTT broker");
+    return;
+  }
+
+  String brokerHost = MQTT_HOST;
+  if (brokerHost.endsWith(".local")) {
+    brokerHost.remove(brokerHost.length() - 6);
+  }
+  const IPAddress brokerIp = MDNS.queryHost(brokerHost, 2000);
+  if (brokerIp == IPAddress(0, 0, 0, 0)) {
+    Serial.printf("[mDNS] Could not resolve %s.local; check Pi hostname and mDNS\n", brokerHost.c_str());
+    return;
+  }
+
+  Serial.printf("[mDNS] MQTT broker %s.local resolved to %s\n",
+    brokerHost.c_str(), brokerIp.toString().c_str());
+  mqtt.setServer(brokerIp, MQTT_PORT);
+
   const String clientId = String(DEVICE_ROOM) + "_weather_" +
     String((uint32_t)(ESP.getEfuseMac() >> 32), HEX);
   bool connected;
@@ -115,12 +137,32 @@ void loop() {
   const bool wifiConnected = WiFi.status() == WL_CONNECTED;
 
   if (!wifiConnected) {
+    if (wifiWasConnected) {
+      Serial.println("[WiFi] Disconnected");
+      if (mdnsStarted) {
+        MDNS.end();
+        mdnsStarted = false;
+      }
+      wifiWasConnected = false;
+    }
     if (now - lastWifiAttempt >= WIFI_RETRY_INTERVAL_MS) {
       lastWifiAttempt = now;
+      Serial.println("[WiFi] Connecting...");
       WiFi.disconnect();
       WiFi.begin(WIFI_SSID, WIFI_PASS);
     }
     return;
+  }
+
+  if (!wifiWasConnected) {
+    wifiWasConnected = true;
+    Serial.printf("[WiFi] Connected, IP=%s\n", WiFi.localIP().toString().c_str());
+    mdnsStarted = MDNS.begin("homeauto-weather");
+    if (mdnsStarted) {
+      Serial.println("[mDNS] Client initialized");
+    } else {
+      Serial.println("[mDNS] Initialization failed");
+    }
   }
 
   if (!mqtt.connected()) {

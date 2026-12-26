@@ -35,6 +35,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <ESPmDNS.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
@@ -62,6 +63,9 @@ static void pwmWrite(uint32_t duty)  { ledcWrite(0, duty); }
 
 WiFiClient    wifiClient;
 PubSubClient  mqtt(wifiClient);
+IPAddress     mqttBrokerIp;
+bool          mdnsStarted = false;
+bool          wifiWasConnected = false;
 
 void onMqttMessage(char* topic, byte* payload, unsigned int length);
 void connectMqtt();
@@ -131,12 +135,25 @@ void loop() {
   bool wifiUp = (WiFi.status() == WL_CONNECTED);
 
   if (!wifiUp) {
+    if (wifiWasConnected) {
+      Serial.println("[WiFi] Disconnected");
+      if (mdnsStarted) {
+        MDNS.end();
+        mdnsStarted = false;
+      }
+      wifiWasConnected = false;
+    }
     if (millis() - lastWifiAttempt > WIFI_RETRY_MS) {
       lastWifiAttempt = millis();
       Serial.println("[WiFi] Reconnecting...");
       WiFi.disconnect();
       WiFi.begin(WIFI_SSID, WIFI_PASS);
     }
+  } else if (!wifiWasConnected) {
+    wifiWasConnected = true;
+    Serial.printf("[WiFi] Connected, IP=%s\n", WiFi.localIP().toString().c_str());
+    mdnsStarted = MDNS.begin("homeauto-device");
+    Serial.printf("[mDNS] Client %s\n", mdnsStarted ? "initialized" : "initialization failed");
   } else if (!mqtt.connected()) {
     if (millis() - lastMqttAttempt > MQTT_RETRY_MS) {
       lastMqttAttempt = millis();
@@ -157,6 +174,24 @@ void loop() {
 
 // ============================== Connections =================================
 void connectMqtt() {
+  if (!mdnsStarted) {
+    Serial.println("[mDNS] Not initialized; cannot resolve MQTT broker");
+    return;
+  }
+
+  String brokerHost = MQTT_HOST;
+  if (brokerHost.endsWith(".local")) {
+    brokerHost.remove(brokerHost.length() - 6);
+  }
+  mqttBrokerIp = MDNS.queryHost(brokerHost, 1000);
+  if (mqttBrokerIp == IPAddress(0, 0, 0, 0)) {
+    Serial.printf("[mDNS] Could not resolve %s.local; check Pi hostname and mDNS\n", brokerHost.c_str());
+    return;
+  }
+  Serial.printf("[mDNS] MQTT broker %s.local resolved to %s\n",
+    brokerHost.c_str(), mqttBrokerIp.toString().c_str());
+  mqtt.setServer(mqttBrokerIp, MQTT_PORT);
+
   // ClientId must be unique per broker connection; append short MAC so two
   // devices flashed with the same defines don't fight for the session.
   String clientId = String(DEVICE_ROOM) + "_" + DEVICE_TYPE + "_" + DEVICE_ID
@@ -314,8 +349,10 @@ void handleOta(const JsonDocument& msg) {
   Serial.printf("[OTA] Starting: %s (v%s)\n", url, version);
   otaProgress("downloading", 0);
 
+  String otaUrl(url);
+  otaUrl.replace(MQTT_HOST, mqttBrokerIp.toString());
   HTTPClient http;
-  if (!http.begin(url)) {
+  if (!http.begin(otaUrl)) {
     otaProgress("error", "bad url");
     return;
   }

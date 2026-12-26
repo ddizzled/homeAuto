@@ -124,6 +124,14 @@ data line's pull-up resistor if it is not built into the sensor module.
 The dashboard header uses these local readings when available, falling back to
 OpenWeatherMap only when no local temperature reading has arrived.
 
+After flashing, open the serial monitor at 115200 baud. A healthy startup
+prints `[WiFi] Connected`, `[mDNS] MQTT broker raspberrypi.local resolved to
+<IP>`, `[MQTT] Connected`, then `[DHT] Published ...`. If the mDNS lookup
+fails, confirm the Pi hostname is `raspberrypi`, Avahi/mDNS is running, and the
+ESP32 is on the same non-isolated LAN as the Pi. If MQTT fails after the
+hostname resolves, check that the broker accepts LAN connections on port 1883
+and that the credentials in `config.yaml` match the broker.
+
 ## First-boot behavior (esp32_base)
 
 1. Joins WiFi (retries every 5 s until up)
