@@ -131,6 +131,9 @@ fails, confirm the Pi hostname is `raspberrypi`, Avahi/mDNS is running, and the
 ESP32 is on the same non-isolated LAN as the Pi. If MQTT fails after the
 hostname resolves, check that the broker accepts LAN connections on port 1883
 and that the credentials in `config.yaml` match the broker.
+If Wi-Fi fails, the serial monitor reports a disconnect reason number; verify
+the configured SSID/password, that the network offers 2.4 GHz Wi-Fi, and that
+the ESP32 is not being blocked by guest-network or client-isolation settings.
 
 ## First-boot behavior (esp32_base)
 

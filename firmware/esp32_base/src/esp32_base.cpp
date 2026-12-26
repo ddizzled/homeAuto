@@ -46,7 +46,6 @@
 
 // ============================ Timing constants ===============================
 const uint32_t HEARTBEAT_MS      = 30000;   // matches server offline sweep math
-const uint32_t WIFI_RETRY_MS     = 5000;
 const uint32_t MQTT_RETRY_MS     = 3000;
 const uint32_t OTA_HTTP_TIMEOUT  = 15000;
 const int      MQTT_SOCKET_TIMEOUT_S = 2;   // keep mqtt.loop() blocking well under the WDT
@@ -93,7 +92,6 @@ bool     stateMotion     = false;   // sensor_motion
 
 uint32_t bootMs          = 0;
 uint32_t lastHeartbeat   = 0;
-uint32_t lastWifiAttempt = 0;
 uint32_t lastMqttAttempt = 0;
 // cover movement bookkeeping
 bool     coverMoving     = false;
@@ -118,6 +116,14 @@ void setup() {
                             // blocked loop longer than the TWDT resets the chip
 
   WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+    if (event == WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+      Serial.printf("[WiFi] Disconnected, reason=%u\n",
+        info.wifi_sta_disconnected.reason);
+    }
+  }, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  Serial.println("[WiFi] Starting connection");
   WiFi.begin(WIFI_SSID, WIFI_PASS);
 
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
@@ -142,12 +148,6 @@ void loop() {
         mdnsStarted = false;
       }
       wifiWasConnected = false;
-    }
-    if (millis() - lastWifiAttempt > WIFI_RETRY_MS) {
-      lastWifiAttempt = millis();
-      Serial.println("[WiFi] Reconnecting...");
-      WiFi.disconnect();
-      WiFi.begin(WIFI_SSID, WIFI_PASS);
     }
   } else if (!wifiWasConnected) {
     wifiWasConnected = true;

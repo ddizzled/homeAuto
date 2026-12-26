@@ -9,7 +9,6 @@
 
 const uint32_t SENSOR_READ_INTERVAL_MS = 2000;
 const uint32_t HEARTBEAT_INTERVAL_MS = 30000;
-const uint32_t WIFI_RETRY_INTERVAL_MS = 5000;
 const uint32_t MQTT_RETRY_INTERVAL_MS = 3000;
 
 DHT dht(DHT_PIN, DHT_TYPE);
@@ -20,7 +19,6 @@ float temperatureC = NAN;
 float humidityPercent = NAN;
 uint32_t lastSensorRead = 0;
 uint32_t lastStatePublish = 0;
-uint32_t lastWifiAttempt = 0;
 uint32_t lastMqttAttempt = 0;
 bool hasValidReading = false;
 bool hasPublishedState = false;
@@ -127,6 +125,14 @@ void setup() {
   dhtSetup();
 
   WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+    if (event == WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+      Serial.printf("[WiFi] Disconnected, reason=%u\n",
+        info.wifi_sta_disconnected.reason);
+    }
+  }, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  Serial.println("[WiFi] Starting connection");
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   mqtt.setBufferSize(512);
@@ -144,12 +150,6 @@ void loop() {
         mdnsStarted = false;
       }
       wifiWasConnected = false;
-    }
-    if (now - lastWifiAttempt >= WIFI_RETRY_INTERVAL_MS) {
-      lastWifiAttempt = now;
-      Serial.println("[WiFi] Connecting...");
-      WiFi.disconnect();
-      WiFi.begin(WIFI_SSID, WIFI_PASS);
     }
     return;
   }
